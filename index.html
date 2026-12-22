@@ -1,215 +1,122 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>MKV/M2TS Merger</title>
-  <style>
-    body{font-family:sans-serif;margin:10px;background:#f5f5f5;}
-    
-    .container{max-width:1400px;margin:0 auto;}
-    
-    .section{margin-bottom:30px;background:white;padding:20px;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,0.1);}
-    .section h3{margin:0 0 15px 0;color:#333;border-bottom:2px solid #007acc;padding-bottom:8px;}
-    
-    .grid{display:grid;grid-template-columns:repeat(4, 1fr);gap:15px;margin-top:15px;}
-    
-    .folder-card{
-      background:#f9f9f9;
-      border:2px solid #e0e0e0;
-      border-radius:8px;
-      padding:12px;
-      cursor:pointer;
-      transition:all 0.3s ease;
-      position:relative;
-      user-select:none;
-    }
-    .folder-card:hover{background:#ebebeb;border-color:#007acc;transform:translateY(-2px);box-shadow:0 4px 8px rgba(0,0,0,0.15);}
-    .folder-card.selected{border-color:#007acc;background:#e3f2fd;box-shadow:0 2px 8px rgba(0,122,204,0.3);}
-    .folder-card.dragging{opacity:0.5;transform:scale(0.95);}
-    
-    .folder-header{display:flex;align-items:center;margin-bottom:8px;}
-    .drag-handle{
-      margin-right:8px;
-      color:#666;
-      font-weight:bold;
-      cursor:grab;
-      font-size:18px;
-      padding:8px;
-      border-radius:4px;
-      background:#f0f0f0;
-      border:1px solid #ddd;
-      transition:all 0.2s ease;
-    }
-    .drag-handle:hover{background:#e0e0e0;color:#333;}
-    .drag-handle:active{cursor:grabbing;background:#d0d0d0;}
-    .order-number{
-      background:#007acc;
-      color:white;
-      border-radius:50%;
-      width:24px;
-      height:24px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:12px;
-      font-weight:bold;
-      position:absolute;
-      top:-8px;
-      right:-8px;
-      border:2px solid white;
-    }
-    
-    .folder-name{font-weight:bold;color:#333;margin-bottom:4px;word-break:break-word;}
-    .folder-path{font-size:11px;color:#666;word-break:break-word;margin-bottom:4px;}
-    .folder-count{font-size:12px;color:#666;font-weight:bold;background:#f0f0f0;padding:2px 6px;border-radius:10px;display:inline-block;margin-top:4px;}
-    .folder-checkbox{margin-bottom:8px;}
-    
-    .video-card{
-      background:#f5f5f5;
-      border:2px solid #e0e0e0;
-      border-radius:8px;
-      padding:12px;
-      transition:all 0.3s ease;
-      position:relative;
-    }
-    .video-card:hover{background:#ebebeb;}
-    
-    .video-name{font-weight:bold;margin-bottom:4px;color:#333;word-break:break-word;}
-    .video-path{font-size:11px;color:#666;margin-bottom:8px;word-break:break-word;}
-    .video-progress{margin-top:8px;}
-    .progress-bar{width:100%;height:8px;background:#e0e0e0;border-radius:4px;overflow:hidden;}
-    .progress-fill{height:100%;background:linear-gradient(90deg, #4caf50, #45a049);transition:width 0.3s ease;}
-    .progress-text{font-size:11px;color:#666;margin-top:4px;display:flex;justify-content:space-between;}
-    
-    .status-idle{border-color:#ccc;}
-    .status-processing{border-color:#ff9800;animation:pulse 1.5s infinite;}
-    .status-completed{border-color:#4caf50;}
-    .status-error{border-color:#f44336;}
-    .status-queued{border-color:#2196f3;}
-    
-    @keyframes pulse {
-      0% { opacity: 1; }
-      50% { opacity: 0.7; }
-      100% { opacity: 1; }
-    }
-    
-    .controls{background:white;padding:20px;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,0.1);margin-bottom:20px;}
-    .controls-row{display:flex;align-items:center;gap:15px;margin-bottom:15px;}
-    .controls-row:last-child{margin-bottom:0;}
-    
-    .btn{
-      padding:10px 20px;
-      border:none;
-      border-radius:5px;
-      cursor:pointer;
-      font-weight:bold;
-      transition:all 0.3s ease;
-    }
-    .btn:disabled{opacity:0.5;cursor:not-allowed;}
-    .btn-primary{background:#007acc;color:white;}
-    .btn-primary:hover:not(:disabled){background:#005a9e;}
-    .btn-secondary{background:#6c757d;color:white;}
-    .btn-secondary:hover:not(:disabled){background:#545b62;}
-    .btn-cancel{background:#dc3545;color:white;}
-    .btn-cancel:hover:not(:disabled){background:#c82333;}
-    
-    .input-group{display:flex;flex-direction:column;flex:1;}
-    .input-group label{margin-bottom:5px;font-weight:bold;color:#333;}
-    .input-group input{padding:8px;border:1px solid #ddd;border-radius:4px;font-size:14px;}
-    
-    .mkvmerge-selector{
-      display:flex;
-      align-items:center;
-      gap:10px;
-    }
-    .mkvmerge-button{
-      width:50px;
-      height:50px;
-      border-radius:50%;
-      border:3px solid #ddd;
-      background:white;
-      cursor:pointer;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:24px;
-      transition:all 0.3s ease;
-      position:relative;
-    }
-    .mkvmerge-button:hover{transform:scale(1.05);box-shadow:0 4px 8px rgba(0,0,0,0.2);}
-    .mkvmerge-button.valid{border-color:#4caf50;color:#4caf50;}
-    .mkvmerge-button.invalid{border-color:#f44336;color:#f44336;}
-    .mkvmerge-button.checking{border-color:#ff9800;color:#ff9800;animation:pulse 1s infinite;}
-    
-    .mkvmerge-status{
-      font-size:14px;
-      font-weight:bold;
-    }
-    .mkvmerge-status.valid{color:#4caf50;}
-    .mkvmerge-status.invalid{color:#f44336;}
-    .mkvmerge-status.checking{color:#ff9800;}
-    
-    .selected-folder{
-      margin-top:10px;
-      padding:10px;
-      background:#e3f2fd;
-      border-radius:5px;
-      border-left:4px solid #007acc;
-    }
-    
-    .progress-summary{margin-top:15px;padding:15px;background:#e3f2fd;border-radius:5px;display:none;}
-    
-    .empty-state{
-      text-align:center;
-      padding:40px;
-      color:#666;
-      font-style:italic;
-    }
-  </style>
+	<meta charset="UTF-8">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>MKV Merger</title>
+	<link rel="stylesheet" href="src/style.css">
+	<script type="module" src="src/renderer.js"></script>
 </head>
 <body>
-  <div class="container">
-    <div class="controls">
-      <div class="controls-row">
-        <button id="btnBrowse" class="btn btn-secondary">Select Root Folder</button>
-        <div id="selectedFolder" class="selected-folder" style="display: none;">
-          <strong>📁 Выбранная папка:</strong> <span id="folderPath"></span>
-        </div>
-      </div>
-      <div class="controls-row">
-        <div class="mkvmerge-selector">
-          <div id="mkvmergeButton" class="mkvmerge-button checking" title="Выберите mkvmerge.exe">
-            🔧
-          </div>
-          <div>
-            <div style="font-weight:bold;margin-bottom:4px;">MKVToolNix</div>
-            <div id="mkvmergeStatus" class="mkvmerge-status checking">Проверяем...</div>
-          </div>
-        </div>
-      </div>
-      <div class="controls-row">
-        <button id="btnMerge" class="btn btn-primary" disabled>Merge Selected Files</button>
-        <button id="btnCancel" class="btn btn-secondary" disabled style="display:none;">Отменить</button>
-      </div>
-      <div id="progressSummary" class="progress-summary">
-        <div id="overallProgress"></div>
-      </div>
-    </div>
-
-    <div class="section">
-      <h3>🎵 Audio Folders <small>(перетаскивайте для изменения порядка)</small></h3>
-      <div id="audioGrid" class="grid">
-        <div class="empty-state">Выберите корневую папку для сканирования аудио файлов</div>
-      </div>
-    </div>
-
-    <div class="section">
-      <h3 id="videoHeader">🎬 Video Files</h3>
-      <div id="videoGrid" class="grid">
-        <div class="empty-state">Выберите корневую папку для сканирования видео файлов</div>
-      </div>
-    </div>
-  </div>
-  <script src="src/renderer.js"></script>
+	<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+		<symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v2M3 19l2-8h17l-2 8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1"/></symbol>
+		<symbol id="film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 5l2 4m4-4 2 4m-6 3 4 2.5-4 2.5z"/></symbol>
+		<symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></symbol>
+		<symbol id="subs" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h2m4 0h6M6 16h6m4 0h2"/></symbol>
+		<symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+		<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.8 6"/></symbol>
+		<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8z" fill="currentColor"/></symbol>
+		<symbol id="up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+		<symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+		<symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></symbol>
+	</svg>
+	<header>
+		<img src="src/mark.svg" width="34" height="34" alt="">
+		<h1>MKV Merger</h1>
+		<div id="scan" hidden><span role="status"></span><button class="secondary">Остановить</button></div>
+		<button id="tool" class="secondary" disabled>
+			<i></i><span id="toolText">Проверка mkvmerge</span><svg><use href="#settings"/></svg>
+		</button>
+	</header>
+	<div id="message" role="alert" hidden><span></span><button aria-label="Закрыть сообщение">×</button></div>
+	<main id="welcome">
+		<section class="drop">
+			<svg class="art" viewBox="0 0 228 154" fill="none" aria-hidden="true">
+				<defs>
+					<linearGradient id="cover" x2="0.35" y2="1">
+						<stop stop-color="#91ffe1"/><stop offset="1" stop-color="#30bda8"/>
+					</linearGradient>
+					<linearGradient id="sheet" x2=".35" y2="1">
+						<stop stop-color="#445063"/><stop offset="1" stop-color="#212935"/>
+					</linearGradient>
+				</defs>
+				<path d="M35 64q0-9 10-9h41l13 11h81q10 0 10 10v56H35z" fill="#258d83"/>
+				<g transform="rotate(-14 78 87)">
+					<rect x="47" y="33" width="65" height="76" rx="10" fill="url(#sheet)" stroke="#667088"/>
+					<path d="M61 60v8m7-16v24m7-30v36m7-26v16m7-20v24" stroke="#bcaaff" stroke-width="4" stroke-linecap="round"/>
+				</g>
+				<g transform="rotate(13 163 86)">
+					<rect x="124" y="30" width="64" height="71" rx="10" fill="url(#sheet)" stroke="#667088"/>
+					<path d="M146 56h9m8 0h12m-29 8h19m8 0h2" stroke="#94c6ff" stroke-width="4" stroke-linecap="round"/>
+				</g>
+				<rect x="76" y="10" width="76" height="85" rx="11" fill="url(#sheet)" stroke="#798493"/>
+				<path d="M77 27h74M91 11l9 15m11-15 9 15m11-15 9 15" stroke="#7f8999" stroke-width="2"/>
+				<path d="M106 42q0-3 3-2l18 11q2 1 0 3l-18 11q-3 1-3-2z" fill="#80f6d5"/>
+				<path d="M31 86q-2-9 7-9h59l12-10h80q9 0 7 9l-10 56q-1 9-11 9H52q-10 0-12-9z" fill="url(#cover)" stroke="#95ffe4"/>
+				<path d="M98 101h31m-24 8h17" stroke="#147e71" stroke-width="4" stroke-linecap="round"/>
+			</svg>
+			<h2>Перетащите папку с видео</h2>
+			<p>Приложение найдёт озвучки и субтитры в папке и её подпапках.</p>
+			<button class="primary browse" disabled><svg><use href="#folder"/></svg>Выбрать папку<kbd>Ctrl O</kbd></button>
+		</section>
+		<div class="formats">
+			<span><svg><use href="#film"/></svg>MKV, M2TS, MP4, AVI</span>
+			<span><svg><use href="#wave"/></svg>AC3, FLAC, MKA и другие</span>
+			<span><svg><use href="#subs"/></svg>SRT, ASS, SUP и другие</span>
+		</div>
+	</main>
+	<main id="workspace" hidden>
+		<div class="source">
+			<button class="secondary browse"><svg><use href="#folder"/></svg>Сменить папку</button>
+			<span id="root" class="truncate"></span>
+			<button id="reload" class="icon" title="Обновить список (F5)" aria-label="Обновить список"><svg><use href="#refresh"/></svg></button>
+		</div>
+		<div id="panels">
+			<section id="queue">
+				<h2><svg><use href="#film"/></svg>Видео<span id="total"></span></h2>
+				<div class="list" id="videos"></div>
+			</section>
+			<div id="tracks">
+				<section id="audio">
+					<h2><svg><use href="#wave"/></svg>Озвучки<span></span><button class="clear">Снять выбор</button></h2>
+					<div class="list"></div>
+				</section>
+				<section id="subtitles">
+					<h2><svg><use href="#subs"/></svg>Субтитры<span></span><button class="clear">Снять выбор</button></h2>
+					<div class="list"></div>
+				</section>
+			</div>
+		</div>
+		<footer>
+			<div class="summary">
+				<strong id="status" role="status"></strong>
+				<div id="destination" class="truncate"></div>
+				<progress id="overall" hidden></progress>
+			</div>
+			<button class="secondary" id="open" hidden><svg><use href="#folder"/></svg>Открыть папку</button>
+			<button class="primary" id="merge" disabled><svg><use href="#play"/></svg>Объединить</button>
+			<button class="secondary" id="cancel" hidden><svg><use href="#stop"/></svg>Остановить</button>
+		</footer>
+	</main>
+	<div id="overlay" hidden>Перетащите сюда папку с видео</div>
+	<template id="track">
+		<div class="track">
+			<button class="choice" aria-pressed="false">
+				<span class="number"></span>
+				<span class="label"><strong class="truncate"></strong><small class="truncate"></small></span>
+			</button>
+			<div class="arrows">
+				<button class="icon" title="Выше" aria-label="Выше"><svg><use href="#up"/></svg></button>
+				<button class="icon" title="Ниже" aria-label="Ниже"><svg><use href="#down"/></svg></button>
+			</div>
+		</div>
+	</template>
+	<template id="video">
+		<div class="video">
+			<div><small></small><span class="truncate"></span><b></b></div>
+			<progress max="100" hidden></progress><p hidden></p>
+		</div>
+	</template>
 </body>
 </html>

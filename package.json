@@ -1,39 +1,55 @@
 {
 	"name": "electron-mkvmerger",
-	"version": "1.0.0",
-	"description": "MKV/M2TS Merger application built with Electron",
+	"version": "2.0.0",
+	"description": "Сборка MKV из видео MKV, M2TS, MP4 и AVI, озвучек и субтитров",
+	"author": "DK",
 	"main": "src/main.js",
 	"scripts": {
 		"start": "electron .",
 		"dev": "electron . --enable-logging",
-		"build": "electron-builder",
-		"build-portable": "electron-builder --win portable",
-		"dist": "electron-builder --publish=never"
+		"prepare-tool": "node scripts/prepare-tool.cjs",
+		"build": "npm run prepare-tool && electron-builder --publish=never",
+		"build-portable": "npm run build -- --win portable --x64",
+		"dist": "npm run build",
+		"test": "node --test test/*.test.js",
+		"test:ui": "node test/run-ui.cjs"
 	},
 	"devDependencies": {
-		"electron": "^36.3.1",
-		"electron-builder": "^26.0.12"
+		"electron": "45.8.2",
+		"electron-builder": "26.18.0"
 	},
 	"build": {
 		"appId": "dkplugins.mkvmerger",
-		"productName": "MKV/M2TS Merger",
+		"productName": "MKV Merger",
 		"directories": {
 			"output": "dist"
 		},
+		"extraResources": [
+			{
+				"from": "build/mkvtoolnix",
+				"to": "mkvtoolnix",
+				"filter": ["mkvmerge.exe", "doc/*.txt", "locale/ru/LC_MESSAGES/mkvtoolnix.mo"]
+			}
+		],
 		"files": [
 			"src/**/*",
 			"index.html",
 			"package.json"
 		],
 		"win": {
+			"icon": "assets/icon.ico",
 			"target": [
 				{
 					"target": "nsis",
-					"arch": ["x64"]
+					"arch": [
+						"x64"
+					]
 				},
 				{
 					"target": "portable",
-					"arch": ["x64"]
+					"arch": [
+						"x64"
+					]
 				}
 			],
 			"requestedExecutionLevel": "asInvoker"
@@ -43,10 +59,24 @@
 			"allowToChangeInstallationDirectory": true,
 			"createDesktopShortcut": true,
 			"createStartMenuShortcut": true,
-			"shortcutName": "MKV/M2TS Merger"
+			"shortcutName": "MKV Merger"
 		},
 		"portable": {
-			"artifactName": "MKV-M2TS-Merger-Portable.exe"
-		}
+			"artifactName": "MKV-M2TS-Merger-Portable.exe",
+			"useZip": true,
+			"unpackDirName": true
+		},
+		"electronLanguages": [
+			"en-US",
+			"ru"
+		],
+		"compression": "store",
+		"npmRebuild": false
+	},
+	"overrides": {
+		"minimatch@>=7 <11": "11.0.21",
+		"semver@7": "7.8.6",
+		"tar@7": "8.1.12",
+		"plist@3": "5.0.1"
 	}
 }
