@@ -88,6 +88,14 @@ async function smoke() {
 		assert.ok(sizes[0] <= sizes[1] && sizes[2] <= sizes[3] && sizes[4] <= sizes[3], JSON.stringify(sizes));
 		await switchTo('ffmpeg');
 		assert.match(await js('document.querySelector("#tool").title'), /ffmpeg\.exe/i);
+		assert.ok(await js(`(() => {
+			const select = document.querySelector('#engine');
+			const box = select.getBoundingClientRect();
+			const arrow = select.nextElementSibling.getBoundingClientRect();
+			const y = arrow.top + arrow.height / 2;
+			return Math.abs(y - box.top - box.height / 2) < 1 && box.right - arrow.right >= 8 &&
+				document.elementFromPoint(arrow.left + arrow.width / 2, y) === select;
+		})()`));
 		assert.deepEqual(await numbers(), ['2', '1', '3']);
 		assert.ok(await js('document.querySelector("#open").hidden'));
 		await capture('ffmpeg');

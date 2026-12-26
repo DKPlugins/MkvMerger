@@ -55,7 +55,7 @@ button {
 }
 button:disabled { cursor: default }
 button:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px }
-button svg, h2 svg, .formats svg {
+button svg, h2 svg, .formats svg, .engine-select svg {
 	width: 19px;
 	height: 19px;
 	stroke: currentColor;
@@ -73,11 +73,15 @@ button svg, h2 svg, .formats svg {
 .icon { width: 32px; height: 32px; color: var(--muted); flex-shrink: 0 }
 #scan { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; color: var(--mint) }
 #scan button { height: 32px }
+.engine-select { display: grid; align-items: center; margin-left: auto }
+.engine-select > * { grid-area: 1 / 1 }
+.engine-select svg { justify-self: end; margin-right: 9px; color: var(--muted); pointer-events: none }
 #engine, #tool { height: 34px; font: 500 13px "Segoe UI", sans-serif; color: #d8dee8 }
-#engine { margin-left: auto; background: #22262e; border: 1px solid #333945; border-radius: 9px; padding: 0 9px }
+#engine { appearance: none; background: #22262e; border: 1px solid #333945; border-radius: 9px; padding: 0 36px 0 12px }
 #engine:focus-visible { outline: 2px solid var(--mint) }
 #engine:enabled { cursor: pointer }
-#engine:disabled { opacity: .6 }
+#engine:enabled:hover { background: #303641; border-color: #444c5c }
+#engine:disabled, #engine:disabled + svg { opacity: .6 }
 #tool svg { width: 16px; margin-left: 4px; color: var(--muted) }
 #tool i { width: 7px; height: 7px; background: var(--warn); border-radius: 50% }
 #tool.ready i { background: var(--mint); box-shadow: 0 0 8px #65e7c749 }
