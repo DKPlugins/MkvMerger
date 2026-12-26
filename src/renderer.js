@@ -5,6 +5,7 @@ const api = window.api;
 const kinds = ['audio', 'subtitles'];
 let view;
 let exe;
+let engine = 'mkvmerge';
 let busy = true;
 let running = false;
 let selection;
@@ -20,10 +21,13 @@ function message(text) {
 }
 
 function update() {
+	$('#engine').disabled = busy;
+	$('#engine').title = engine === 'ffmpeg' ? 'FFmpeg и mkvpropedit. При несовместимости — повтор через mkvmerge.' : 'Сборка только через mkvmerge';
+	if (!busy) $('#engine').value = engine;
 	$('#tool').disabled = busy;
 	$('#tool').classList.toggle('ready', !!exe);
-	$('#toolText').textContent = exe ? 'mkvmerge' : 'Указать mkvmerge.exe';
-	$('#tool').title = exe ? exe + '\nИзменить путь' : 'Выберите mkvmerge.exe из MKVToolNix';
+	$('#toolText').textContent = exe ? 'Путь' : 'Указать путь';
+	$('#tool').title = exe ? exe + '\nИзменить путь' : 'Выберите ' + engine + '.exe';
 	for (const button of document.querySelectorAll('.browse, #reload')) button.disabled = busy;
 	if (!view) return;
 	for (const kind of kinds) updateChoices(kind);
@@ -39,8 +43,9 @@ function update() {
 	if (result) {
 		summary = (result.cancelled ? 'Остановлено. Готово ' : 'Готово ') + result.done + ' из ' + view.videos.length;
 		if (result.failed) summary += ' · Ошибок ' + result.failed;
+		if (result.fallbacks) summary += ' · Через mkvmerge ' + result.fallbacks;
 		if (result.warnings) summary += ' · Предупреждений ' + result.warnings;
-	} else if (!exe) summary = 'Укажите mkvmerge.exe вверху окна';
+	} else if (!exe) summary = 'Укажите ' + engine + '.exe вверху окна';
 	else if (!count) summary = 'Выберите озвучку или субтитры';
 	else if (!selection.audio.length) summary = 'Видео будет без звука';
 	else summary = 'Первая озвучка будет основной';
@@ -229,9 +234,10 @@ api.onScan(({ done, total }) => {
 });
 $('#scan button').onclick = () => api.cancel();
 
-api.onProgress(({ index, status, percent, detail, name }) => {
+api.onProgress(({ index, status, percent, detail, name, engine }) => {
 	if (!running) return;
 	setVideo(index, status, percent, detail, name);
+	if (engine) videoRows[index].title += '\n' + engine;
 	const finished = status !== 'running';
 	if (finished) completed++;
 	const previous = progress[index];
@@ -265,12 +271,18 @@ $('#cancel').onclick = async () => {
 	await api.cancel();
 };
 $('#open').onclick = () => action(async () => check(await api.openOutput()));
-$('#tool').onclick = () => action(async () => {
-	const value = check(await api.tool());
-	if (!value) return;
-	exe = value.exe;
-	if (value.view) showFolder(value.view);
-});
+function changeTool(next, browse) {
+	return action(async () => {
+		const value = check(await api.tool(next, browse));
+		if (!value) return;
+		exe = value.exe;
+		engine = next;
+		if (value.view) showFolder(value.view);
+		else message('');
+	});
+}
+$('#engine').onchange = event => changeTool(event.target.value, false);
+$('#tool').onclick = () => changeTool(engine, true);
 $('#message button').onclick = () => message('');
 for (const button of document.querySelectorAll('.browse')) button.onclick = () => browse();
 $('#reload').onclick = () => browse(null, true);
@@ -293,6 +305,6 @@ window.ondrop = event => {
 	browse(event.dataTransfer.files[0]);
 };
 
-api.init().then(response => { exe = check(response).exe; })
+api.init().then(response => { ({ exe, engine } = check(response)); })
 	.catch(error => message(error.message))
 	.finally(() => { busy = false; update(); });

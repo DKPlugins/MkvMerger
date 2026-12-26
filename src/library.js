@@ -107,7 +107,7 @@ async function tracksFor(file, cache, probe) {
 	const { size, mtimeMs } = await fs.stat(file);
 	const prior = cache.get(file);
 	if (prior && prior.mtimeMs === mtimeMs && prior.size === size) return prior;
-	return { size, mtimeMs, tracks: await probe(file) };
+	return { size, mtimeMs, ...await probe(file) };
 }
 
 async function inspect(library, probe, progress = () => {}, previous = new Map(), signal) {

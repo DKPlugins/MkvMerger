@@ -6,7 +6,12 @@ const { execFileSync } = require('node:child_process');
 const bundled = path.join(__dirname, '..', 'build', 'mkvtoolnix', 'mkvmerge.exe');
 const exe = process.env.MKVMERGE || (require('node:fs').existsSync(bundled) ? bundled :
 	path.join(process.env.ProgramFiles || 'C:\\Program Files', 'MKVToolNix', 'mkvmerge.exe'));
-const ffmpeg = (...args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true });
+const bin = path.join(__dirname, '..', 'build', 'ffmpeg', 'bin');
+const hybrid = {
+	ffmpeg: path.join(bin, 'ffmpeg.exe'), ffprobe: path.join(bin, 'ffprobe.exe'),
+	mkvpropedit: path.join(path.dirname(bundled), 'mkvpropedit.exe')
+};
+const ffmpeg = (...args) => execFileSync(hybrid.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true });
 
 async function fixture() {
 	const base = await fs.mkdtemp(path.join(os.tmpdir(), 'merger-test-'));
@@ -33,4 +38,4 @@ async function fixture() {
 	return { base, root, a, b, sub };
 }
 
-module.exports = { exe, ffmpeg, fixture };
+module.exports = { exe, ffmpeg, fixture, hybrid };

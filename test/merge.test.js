@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { scan, describe, inspect, groupFiles } = require('../src/library');
-const { identify, buildArgs, selectTracks, merge } = require('../src/merge');
-const { exe, ffmpeg, fixture } = require('./fixtures.cjs');
+const { identify, buildPlan, mkvmergeArgs, selectTracks, merge } = require('../src/merge');
+const { exe, ffmpeg, fixture, hybrid } = require('./fixtures.cjs');
 
 const signal = () => new AbortController().signal;
 const noop = () => {};
@@ -34,9 +34,10 @@ test('Запрещены дубликаты, пустой набор и непо
 });
 
 test('Учитываются реальные ID, в том числе у MKA с несколькими дорожками', async () => {
-	const args = await buildArgs('movie.mkv', [{ type: 'video', id: 3 }, { type: 'audio', id: 6 }],
+	const plan = await buildPlan('movie.mkv', { tracks: [{ type: 'video', id: 3 }, { type: 'audio', id: 6 }] },
 		{ audio: [{ files: ['dub.mka'], name: 'A' }, { embedded: 0 }], subtitles: [] }, 0,
-		async () => [{ id: 4, type: 'audio' }, { id: 8, type: 'audio' }]);
+		async () => ({ tracks: [{ id: 4, type: 'audio' }, { id: 8, type: 'audio' }] }));
+	const args = mkvmergeArgs(plan);
 	assert.equal(args[1], '0:3,1:4,1:8,0:6');
 	assert.ok(args.includes('4:1') && args.includes('8:0') && args.includes('6:0'));
 });
@@ -58,7 +59,7 @@ test('MKV — B, A, оригинал и два SRT, без удаления ст
 	assert.equal(await fs.readFile(previous, 'utf8'), 'older');
 	assert.equal((await scan(library.root)).choices.subtitles.length, 2);
 	for (const { name } of events.filter(e => e.name)) {
-		const tracks = await identify(exe, path.join(library.output, name));
+		const { tracks } = await identify(exe, path.join(library.output, name));
 		assert.deepEqual(tracks.map(t => t.type), ['video', 'audio', 'audio', 'audio', 'subtitles', 'subtitles']);
 		assert.deepEqual(tracks.slice(1, 4).map(t => t.codec), ['AC-3', 'FLAC', 'AAC']);
 		assert.deepEqual(tracks.slice(1, 4).map(t => t.properties.default_track), [true, false, false]);
@@ -78,7 +79,7 @@ test('МКV — внешняя озвучка без оригинала, вст�
 	]) {
 		const res = await merge(library, { audio, subtitles }, exe, signal(), e => events.push(e));
 		assert.equal(res.done, 1, JSON.stringify(events));
-		const tracks = await identify(exe, path.join(library.output, events.at(-1).name));
+		const { tracks } = await identify(exe, path.join(library.output, events.at(-1).name));
 		assert.deepEqual(tracks.map(t => t.type), types);
 		if (audio.length) assert.equal(tracks[1].codec, audio[0] === 0 ? 'FLAC' : 'AAC');
 	}
@@ -97,7 +98,7 @@ test('M2TS преобразуется в MKV, сохраняются ориги�
 	const events = [];
 	const res = await merge(library, { audio: [0], subtitles: [0] }, exe, signal(), e => events.push(e));
 	assert.equal(res.done, 1, JSON.stringify(events));
-	const tracks = await identify(exe, path.join(library.output, 'film.mkv'));
+	const { tracks } = await identify(exe, path.join(library.output, 'film.mkv'));
 	assert.deepEqual(tracks.map(t => t.type), ['video', 'audio', 'subtitles']);
 });
 
@@ -122,11 +123,26 @@ test('MKV, M2TS, MP4 и AVI в одной папке, одинаковые им�
 	assert.equal(result.done, 6, JSON.stringify(events));
 	for (const i of [3, 4, 5]) {
 		const output = path.join(library.output, 'Серия ' + i + '.mkv');
-		const tracks = await identify(exe, output);
+		const { tracks } = await identify(exe, output);
 		assert.deepEqual(tracks.map(track => track.type), ['video', 'audio', 'audio', 'subtitles']);
 		assert.equal(tracks[1].codec, 'AC-3');
-		assert.equal(tracks[2].codec, (await identify(exe, library.videos[i - 1]))[1].codec);
+		assert.equal(tracks[2].codec, (await identify(exe, library.videos[i - 1])).tracks[1].codec);
 		ffmpeg('-i', output, '-map', '0:v', '-map', '0:a', '-f', 'null', '-');
+	}
+	const ff = await scan(root);
+	ff.output = path.join(library.output, 'ffmpeg');
+	await inspect(ff, file => identify(exe, file));
+	const eventsFF = [];
+	const copy = await merge(ff, { audio: [2], subtitles: [1] }, exe, signal(), e => eventsFF.push(e), hybrid);
+	assert.equal(copy.done, 6, JSON.stringify(eventsFF));
+	assert.equal(copy.fallbacks, 0, JSON.stringify(eventsFF.filter(e => e.detail)));
+	for (const { name, index } of eventsFF.filter(e => e.name)) {
+		const output = path.join(ff.output, name);
+		const { tracks } = await identify(exe, output);
+		assert.deepEqual(tracks.map(t => t.type), ['video', 'audio', 'subtitles']);
+		assert.equal(tracks[1].codec, (await identify(exe, ff.videos[index])).tracks[1].codec);
+		assert.equal(tracks[2].properties.default_track, false);
+		ffmpeg('-xerror', '-i', output, '-map', '0:v', '-map', '0:a', '-f', 'null', '-');
 	}
 	await fs.copyFile(path.join(root, 'Серия 5.AVI'), path.join(root, 'Серия 4.avi'));
 	const duplicates = await scan(root);
@@ -153,7 +169,7 @@ test('Субтитры со второй серии, повторное скан
 	const result = await merge(next, { audio: [2], subtitles: [2] }, exe, signal(), noop);
 	assert.equal(result.done, 3);
 	for (const i of [1, 2]) {
-		const tracks = await identify(exe, path.join(next.output, 'Серия ' + i + '.mkv'));
+		const { tracks } = await identify(exe, path.join(next.output, 'Серия ' + i + '.mkv'));
 		assert.equal(tracks.filter(track => track.type === 'subtitles').length, i - 1);
 	}
 	await assert.rejects(inspect(next, noop, noop, next.metadata, AbortSignal.abort()), { name: 'AbortError' });

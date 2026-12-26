@@ -5,21 +5,38 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { scan, describe, inspect } = require('./library');
 const { identify, merge } = require('./merge');
+const bundled = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build');
+const mkvpropedit = path.join(bundled, 'mkvtoolnix', 'mkvpropedit.exe');
+
+function probePath(ffmpeg) {
+	return path.join(path.dirname(ffmpeg), 'ffprobe.exe');
+}
 
 async function isFile(file) {
 	return file && path.isAbsolute(file) && (await fs.stat(file).catch(() => null))?.isFile();
 }
 
-async function findTool() {
-	const saved = await fs.readFile(path.join(app.getPath('userData'), 'mkvmerge-path.txt'), 'utf8').catch(() => '');
-	const folders = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
-		.map(dir => path.join(dir, 'MKVToolNix'));
+async function available(file) {
+	return await isFile(file) && (path.basename(file).toLowerCase() !== 'ffmpeg.exe' || await isFile(probePath(file)));
+}
+
+function setting(engine) {
+	return path.join(app.getPath('userData'), engine + '-path.txt');
+}
+
+async function findTool(engine) {
+	const saved = await fs.readFile(setting(engine), 'utf8').catch(() => '');
+	const folders = [];
+	if (engine === 'mkvmerge') {
+		folders.push(path.join(bundled, 'mkvtoolnix'));
+		for (const dir of [process.env.ProgramFiles, process.env['ProgramFiles(x86)']]) {
+			if (dir) folders.push(path.join(dir, 'MKVToolNix'));
+		}
+	} else folders.push(path.join(bundled, 'ffmpeg', 'bin'));
 	folders.push(...(process.env.PATH || '').split(path.delimiter).filter(dir => path.isAbsolute(dir)));
-	const bundled = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build');
-	const candidates = [path.join(bundled, 'mkvtoolnix', 'mkvmerge.exe'),
-		...folders.map(dir => path.join(dir, 'mkvmerge.exe'))];
-	if (path.basename(saved).toLowerCase() === 'mkvmerge.exe') candidates.unshift(saved);
-	for (const file of new Set(candidates)) if (await isFile(file)) return file;
+	const candidates = folders.map(dir => path.join(dir, engine + '.exe'));
+	if (path.basename(saved).toLowerCase() === engine + '.exe') candidates.unshift(saved);
+	for (const file of new Set(candidates)) if (await available(file)) return file;
 	return null;
 }
 
@@ -34,7 +51,8 @@ function createWindow() {
 	});
 	win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 	win.webContents.on('will-navigate', event => event.preventDefault());
-	let exe;
+	let mkvmerge;
+	let ffmpeg;
 	let library;
 	let controller;
 	let scanning;
@@ -72,7 +90,7 @@ function createWindow() {
 			try {
 				report(0, next.videos.length);
 				await inspect(next, file => identify(tool, file, signal), report,
-					tool === exe ? library?.metadata : undefined, signal);
+					tool === mkvmerge ? library?.metadata : undefined, signal);
 			} catch (error) {
 				if (signal.aborted) throw new Error('Поиск дорожек остановлен.');
 				throw error;
@@ -87,41 +105,52 @@ function createWindow() {
 	}
 
 	exclusive('init', async () => {
-		exe = await findTool();
-		return { exe };
+		mkvmerge = await findTool('mkvmerge');
+		if (mkvmerge && await isFile(mkvpropedit)) ffmpeg = await findTool('ffmpeg');
+		return { engine: ffmpeg ? 'ffmpeg' : 'mkvmerge', exe: ffmpeg || mkvmerge };
 	});
-	exclusive('tool', async () => {
-		const result = await dialog.showOpenDialog(win, {
-			title: 'Выберите mkvmerge.exe из MKVToolNix',
-			defaultPath: exe || path.join(process.env.ProgramFiles || 'C:\\Program Files', 'MKVToolNix'),
-			properties: ['openFile'], filters: [{ name: 'mkvmerge.exe', extensions: ['exe'] }]
-		});
-		if (result.canceled) return null;
-		const file = result.filePaths[0];
-		if (path.basename(file).toLowerCase() !== 'mkvmerge.exe' || !await isFile(file)) {
-			throw new Error('Выберите файл mkvmerge.exe.');
+	exclusive('tool', async (engine, browse) => {
+		if (!['mkvmerge', 'ffmpeg'].includes(engine)) throw new Error('Неизвестная программа сборки.');
+		if (engine === 'ffmpeg' && (!mkvmerge || !await isFile(mkvpropedit))) {
+			throw new Error('Для автоматической сборки нужны mkvmerge и mkvpropedit. Выполните npm run prepare-tool.');
 		}
-		const view = library && await readFolder(library.root, file);
-		await fs.writeFile(path.join(app.getPath('userData'), 'mkvmerge-path.txt'), file);
-		exe = file;
-		return { exe, view };
+		let file = browse ? null : await findTool(engine);
+		if (!file) {
+			const title = engine === 'ffmpeg' ? 'Выберите ffmpeg.exe из папки с ffprobe.exe' : 'Выберите mkvmerge.exe из MKVToolNix';
+			const result = await dialog.showOpenDialog(win, {
+				title, defaultPath: browse ? (ffmpeg || mkvmerge) : undefined,
+				properties: ['openFile'], filters: [{ name: engine + '.exe', extensions: ['exe'] }]
+			});
+			if (result.canceled) return null;
+			file = result.filePaths[0];
+			if (path.basename(file).toLowerCase() !== engine + '.exe' || !await available(file)) {
+				throw new Error(title + '.');
+			}
+			await fs.writeFile(setting(engine), file);
+		}
+		const tool = engine === 'mkvmerge' ? file : mkvmerge;
+		const view = library && await readFolder(library.root, tool);
+		mkvmerge = tool;
+		ffmpeg = engine === 'ffmpeg' ? file : null;
+		return { exe: file, view };
 	});
 	exclusive('folder', async (dropped, refresh) => {
-		if (refresh) return readFolder(library.root, exe);
-		if (dropped) return readFolder(dropped, exe);
+		if (refresh) return readFolder(library.root, mkvmerge);
+		if (dropped) return readFolder(dropped, mkvmerge);
 		const result = await dialog.showOpenDialog(win, {
 			title: 'Выберите папку с видео', defaultPath: library?.root, properties: ['openDirectory']
 		});
-		return result.canceled ? null : readFolder(result.filePaths[0], exe);
+		return result.canceled ? null : readFolder(result.filePaths[0], mkvmerge);
 	});
 	exclusive('merge', async selection => {
 		controller = new AbortController();
 		canOpen = false;
 		try {
-			if (!library || !exe || !await isFile(exe)) throw new Error('Проверьте папку и путь к mkvmerge.exe.');
-			const result = await merge(library, selection, exe, controller.signal, data => {
+			if (!library || !await isFile(mkvmerge)) throw new Error('Проверьте папку и путь к mkvmerge.exe.');
+			const hybrid = ffmpeg && { ffmpeg, ffprobe: probePath(ffmpeg), mkvpropedit };
+			const result = await merge(library, selection, mkvmerge, controller.signal, data => {
 				if (!win.isDestroyed()) win.webContents.send('progress', data);
-			});
+			}, hybrid);
 			canOpen = result.done > 0;
 			return result;
 		} finally {

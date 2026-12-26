@@ -25,8 +25,12 @@
 		<img src="src/mark.svg" width="34" height="34" alt="">
 		<h1>MKV Merger</h1>
 		<div id="scan" hidden><span role="status"></span><button class="secondary">Остановить</button></div>
+		<select id="engine" aria-label="Программа сборки" disabled>
+			<option value="ffmpeg">Авто · FFmpeg</option>
+			<option value="mkvmerge">Только mkvmerge</option>
+		</select>
 		<button id="tool" class="secondary" disabled>
-			<i></i><span id="toolText">Проверка mkvmerge</span><svg><use href="#settings"/></svg>
+			<i></i><span id="toolText">Проверка</span><svg><use href="#settings"/></svg>
 		</button>
 	</header>
 	<div id="message" role="alert" hidden><span></span><button aria-label="Закрыть сообщение">×</button></div>

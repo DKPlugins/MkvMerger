@@ -1,6 +1,6 @@
 {
 	"name": "electron-mkvmerger",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Сборка MKV из видео MKV, M2TS, MP4 и AVI, озвучек и субтитров",
 	"author": "DK",
 	"main": "src/main.js",
@@ -28,7 +28,12 @@
 			{
 				"from": "build/mkvtoolnix",
 				"to": "mkvtoolnix",
-				"filter": ["mkvmerge.exe", "doc/*.txt", "locale/ru/LC_MESSAGES/mkvtoolnix.mo"]
+				"filter": ["mkvmerge.exe", "mkvpropedit.exe", "doc/*.txt", "locale/ru/LC_MESSAGES/mkvtoolnix.mo"]
+			},
+			{
+				"from": "build/ffmpeg",
+				"to": "ffmpeg",
+				"filter": ["bin/ffmpeg.exe", "bin/ffprobe.exe", "LICENSE", "README.txt"]
 			}
 		],
 		"files": [

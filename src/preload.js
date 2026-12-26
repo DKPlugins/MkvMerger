@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
 	init: () => ipcRenderer.invoke('init'),
-	tool: () => ipcRenderer.invoke('tool'),
+	tool: (engine, browse) => ipcRenderer.invoke('tool', engine, browse),
 	folder: file => ipcRenderer.invoke('folder', file ? webUtils.getPathForFile(file) : null),
 	refresh: () => ipcRenderer.invoke('folder', null, true),
 	merge: selection => ipcRenderer.invoke('merge', selection),
